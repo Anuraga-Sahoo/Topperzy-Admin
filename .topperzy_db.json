@@ -1,0 +1,108 @@
+{
+  "admins": [
+    {
+      "_id": "65a7fcd88b0b8c3e80931201",
+      "name": "Topperzy Admin",
+      "email": "admin@topperzy.com",
+      "password": "$2b$10$D1mx4p0HqtWNt.PWrBTGJO4OcpkpI9R40kkgXc7V8uuezA7H0zTsO",
+      "avatar": "",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    }
+  ],
+  "students": [
+    {
+      "_id": "696cda28403514912a706e18",
+      "name": "Arati Sahoo",
+      "email": "sahuarati557@gmail.com",
+      "image": "https://lh3.googleusercontent.com/a/ACg8ocJC9UsQHGPzNYea1sID-XFZGvrdzR2IG7lOlj3TFL0aDfKVeA=s96-c",
+      "subscription": "paid",
+      "phone": "6371889668",
+      "paymentStatus": "free",
+      "createdAt": "2026-01-18T13:03:36.699Z",
+      "updatedAt": "2026-01-18T13:03:36.699Z"
+    },
+    {
+      "_id": "65a7fcd88b0b8c3e80931203",
+      "name": "Sneha Patel",
+      "email": "sneha.p@yahoo.com",
+      "image": "",
+      "subscription": "free",
+      "phone": "9876543210",
+      "paymentStatus": "free",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    },
+    {
+      "_id": "65a7fcd88b0b8c3e80931204",
+      "name": "Rohan Das",
+      "email": "rohan.das@outlook.com",
+      "image": "",
+      "subscription": "paid",
+      "phone": "9988776655",
+      "paymentStatus": "paid",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    },
+    {
+      "_id": "65a7fcd88b0b8c3e80931205",
+      "name": "Pooja Rao",
+      "email": "pooja.rao@gmail.com",
+      "image": "",
+      "subscription": "free",
+      "phone": "7766554433",
+      "paymentStatus": "free",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    },
+    {
+      "_id": "65a7fcd88b0b8c3e80931206",
+      "name": "Vikram Singh",
+      "email": "vikram.s@topperzy.edu",
+      "image": "",
+      "subscription": "paid",
+      "phone": "8899001122",
+      "paymentStatus": "pending",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    }
+  ],
+  "toppers": [
+    {
+      "_id": "65a7fcd88b0b8c3e80931207",
+      "name": "Aditya Sharma",
+      "rank": 1,
+      "score": 98.5,
+      "examName": "National Scholarship Exam",
+      "year": 2026,
+      "testimonial": "Topperzy provided me with the exact practice material and mock tests I needed. The ranking system kept me highly motivated!",
+      "avatar": "",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    },
+    {
+      "_id": "65a7fcd88b0b8c3e80931208",
+      "name": "Sneha Patel",
+      "rank": 2,
+      "score": 97.2,
+      "examName": "IIT-JEE Mock Grand Test",
+      "year": 2026,
+      "testimonial": "The analytical graphs and performance metrics helped me identify my weak spots. I highly recommend the mock test series!",
+      "avatar": "",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    },
+    {
+      "_id": "65a7fcd88b0b8c3e80931209",
+      "name": "Rohan Das",
+      "rank": 3,
+      "score": 95.8,
+      "examName": "NEET Mock Grand Test",
+      "year": 2026,
+      "testimonial": "Excellent revision notes and responsive faculty. The topper interviews on this site gave me great insights into preparation strategies.",
+      "avatar": "",
+      "createdAt": "2026-06-21T09:30:30.583Z",
+      "updatedAt": "2026-06-21T09:30:30.583Z"
+    }
+  ]
+}
