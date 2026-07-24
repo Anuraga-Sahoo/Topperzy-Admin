@@ -13,22 +13,23 @@ export default function UploadPage() {
   const [success, setSuccess] = useState("");
   const [copiedUrl, setCopiedUrl] = useState("");
 
-  // Load uploaded images from localStorage on mount
+  // Load uploaded images from database on mount
   useEffect(() => {
-    const saved = localStorage.getItem("topperzy_uploads");
-    if (saved) {
+    const fetchUploads = async () => {
       try {
-        setUploads(JSON.parse(saved));
+        const res = await fetch("/api/upload");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success) {
+            setUploads(data.data || []);
+          }
+        }
       } catch (err) {
-        console.error(err);
+        console.error("Failed to load uploads from DB:", err);
       }
-    }
+    };
+    fetchUploads();
   }, []);
-
-  const saveUploads = (newUploads) => {
-    setUploads(newUploads);
-    localStorage.setItem("topperzy_uploads", JSON.stringify(newUploads));
-  };
 
   const handleDrag = (e) => {
     e.preventDefault();
@@ -87,15 +88,9 @@ export default function UploadPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        setSuccess("Image uploaded successfully to Cloudinary!");
-        const newUpload = {
-          url: data.url,
-          name: file.name,
-          uploadedAt: new Date().toLocaleDateString(),
-          size: (file.size / 1024).toFixed(1) + " KB",
-          id: data.publicId || Date.now().toString(),
-        };
-        saveUploads([newUpload, ...uploads]);
+        setSuccess("Image uploaded successfully to Cloudinary & Database!");
+        const dbUpload = data.data;
+        setUploads((prev) => [dbUpload, ...prev]);
         setTimeout(() => {
           setSuccess("");
           setProgress(0);
@@ -113,12 +108,24 @@ export default function UploadPage() {
     }
   };
 
-  const deleteUpload = (id) => {
-    if (!confirm("Remove this image from your local uploads list?")) return;
-    const filtered = uploads.filter((u) => u.id !== id);
-    saveUploads(filtered);
-    setSuccess("Removed from panel list.");
-    setTimeout(() => setSuccess(""), 3000);
+  const deleteUpload = async (id) => {
+    if (!confirm("Permanently delete this image from Cloudinary and the database?")) return;
+    try {
+      const res = await fetch(`/api/upload?id=${id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setUploads((prev) => prev.filter((u) => (u._id || u.id) !== id));
+        setSuccess("Image deleted successfully!");
+        setTimeout(() => setSuccess(""), 3000);
+      } else {
+        setError(data.error || "Failed to delete image.");
+      }
+    } catch (err) {
+      console.error(err);
+      setError("Failed to delete image.");
+    }
   };
 
   const copyToClipboard = (url) => {
@@ -227,14 +234,15 @@ export default function UploadPage() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "20px" }}>
               {uploads.map((file) => {
                 const isCopied = copiedUrl === file.url;
+                const uploadId = file._id || file.id;
                 return (
-                  <div key={file.id} className="table-wrapper" style={{ margin: "0", display: "flex", flexDirection: "column", justifyContent: "space-between", overflow: "hidden" }}>
+                  <div key={uploadId} className="table-wrapper" style={{ margin: "0", display: "flex", flexDirection: "column", justifyContent: "space-between", overflow: "hidden" }}>
                     
                     {/* Thumbnail */}
                     <div style={{ height: "140px", backgroundColor: "var(--bg-primary)", position: "relative", overflow: "hidden", display: "flex", alignItems: "center", justifyItems: "center" }}>
                       <img src={file.url} alt={file.name} style={{ width: "100%", height: "100%", objectFit: "contain", borderBottom: "1px solid var(--border-color)" }} />
                       <button
-                        onClick={() => deleteUpload(file.id)}
+                        onClick={() => deleteUpload(uploadId)}
                         style={{
                           position: "absolute",
                           top: "8px",
@@ -249,7 +257,7 @@ export default function UploadPage() {
                           alignItems: "center",
                           justifyContent: "center"
                         }}
-                        title="Remove locally"
+                        title="Remove permanently"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                       </button>
@@ -263,7 +271,7 @@ export default function UploadPage() {
                       
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.7rem", color: "var(--text-muted)" }}>
                         <span>{file.size}</span>
-                        <span>{file.uploadedAt}</span>
+                        <span>{file.uploadedAt || (file.createdAt ? new Date(file.createdAt).toLocaleDateString() : "")}</span>
                       </div>
 
                       <button

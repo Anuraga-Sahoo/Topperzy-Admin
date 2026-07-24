@@ -61,6 +61,10 @@ export default function LayoutClient({ children }) {
 
   // Helper to resolve title from pathname
   const getPageTitle = (path) => {
+    if (path === "/admin/blogs") return "Blog Directory";
+    if (path === "/admin/blogs/create") return "Create New Blog";
+    if (path.startsWith("/admin/blogs/edit/")) return "Modify Blog";
+
     switch (path) {
       case "/":
         return "Dashboard Overview";

@@ -1,0 +1,224 @@
+/* TipTap editor and reader content styles */
+
+.editor-rich-content {
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.prose h1 {
+  font-size: 28px;
+  font-weight: 800;
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+  color: var(--text-primary);
+  font-family: var(--font-sans, system-ui);
+}
+
+.prose h2 {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 1.4em;
+  margin-bottom: 0.4em;
+  color: var(--text-primary);
+  font-family: var(--font-sans, system-ui);
+}
+
+.prose h3 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-top: 1.3em;
+  margin-bottom: 0.3em;
+  color: var(--text-primary);
+  font-family: var(--font-sans, system-ui);
+}
+
+.prose p {
+  margin-top: 0;
+  margin-bottom: 1em;
+  color: var(--text-secondary);
+}
+
+/* Bullet and ordered lists styling */
+.prose ul, 
+.prose ol {
+  padding-left: 1.5em;
+  margin-bottom: 1em;
+  color: var(--text-secondary);
+}
+
+.prose ul {
+  list-style-type: disc;
+}
+
+.prose ol {
+  list-style-type: decimal;
+}
+
+.prose li {
+  margin-bottom: 0.4em;
+}
+
+/* Checklist task list styling */
+.prose ul[data-type="taskList"] {
+  list-style: none;
+  padding: 0;
+}
+
+.prose ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.4em;
+}
+
+.prose ul[data-type="taskList"] label {
+  display: inline-flex;
+  align-items: center;
+  user-select: none;
+  cursor: pointer;
+  margin-top: 0.2em;
+}
+
+.prose ul[data-type="taskList"] input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+}
+
+.prose ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+/* Blockquote styles */
+.prose blockquote {
+  border-left: 4px solid var(--primary);
+  padding-left: 1em;
+  margin: 1.5em 0;
+  font-style: italic;
+  color: var(--text-secondary);
+  background-color: var(--bg-secondary);
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+/* Code block styles */
+.prose pre {
+  background-color: #18181b;
+  color: #f4f4f5;
+  padding: 1em;
+  border-radius: 12px;
+  overflow-x: auto;
+  font-family: Consolas, Monaco, 'Andale Mono', 'Ubuntu Mono', monospace;
+  font-size: 13px;
+  margin: 1.5em 0;
+  border: 1px solid var(--border-color);
+}
+
+.prose pre code {
+  background-color: transparent;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+/* Inline code styles */
+.prose :not(pre) > code {
+  background-color: var(--bg-hover);
+  color: var(--primary);
+  padding: 0.2em 0.4em;
+  border-radius: 6px;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 13px;
+  border: 1px solid var(--border-color);
+}
+
+/* Link tag styles */
+.prose a,
+.editor-link {
+  color: var(--primary);
+  text-decoration: underline;
+  font-weight: 600;
+}
+
+.prose a:hover,
+.editor-link:hover {
+  opacity: 0.8;
+}
+
+/* Image styles */
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 16px;
+  margin: 1.5em auto;
+  display: block;
+  border: 1px solid var(--border-color);
+}
+
+/* Horizontal line styles */
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-color);
+  margin: 2em 0;
+}
+
+/* Video embed container styles */
+.prose iframe,
+.prose [data-youtube-video] {
+  margin: 1.5em auto;
+  border-radius: 16px;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+/* Table grid styles */
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5em 0;
+  font-size: 13px;
+}
+
+.prose th,
+.prose td {
+  border: 1px solid var(--border-color);
+  padding: 10px 12px;
+}
+
+.prose th {
+  background-color: var(--bg-hover);
+  font-weight: bold;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.prose tr:nth-child(even) {
+  background-color: var(--bg-hover)/20;
+}
+
+/* TipTap Editor focused style wrapper */
+.ProseMirror {
+  outline: none;
+  min-height: 400px;
+}
+
+/* Custom Highlight colors matching */
+.prose mark {
+  background-color: #fef08a; /* Soft yellow highlight default */
+  color: #1f2937;
+  border-radius: 4px;
+  padding: 0.1em 0.2em;
+}
+
+.dark .prose mark {
+  background-color: #ca8a04; /* Darker yellow highlight default */
+  color: #ffffff;
+}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 // Paths that need authorization
-const PROTECTED_PREFIXES = ["/students", "/toppers", "/upload", "/settings"];
+const PROTECTED_PREFIXES = ["/students", "/toppers", "/upload", "/settings", "/admin"];
 
 export async function middleware(request) {
   const token = request.cookies.get("topperzy_admin_token")?.value;
