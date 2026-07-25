@@ -53,7 +53,7 @@ const YoutubeIcon = () => (
   </svg>
 );
 
-export default function BlogEditor({ value, onChange }) {
+export default function BlogEditor({ value, onChange, onImageUpload }) {
   const [isUploading, setIsUploading] = useState(false);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -83,6 +83,11 @@ export default function BlogEditor({ value, onChange }) {
 
       const data = await res.json();
       editor.chain().focus().setImage({ src: data.secure_url }).run();
+      
+      // Notify parent of the uploaded image publicId so it can track it
+      if (onImageUpload) {
+        onImageUpload(data.public_id);
+      }
     } catch (err) {
       console.error(err);
       alert(err.message || "Failed to upload image inside editor.");
@@ -202,67 +207,87 @@ export default function BlogEditor({ value, onChange }) {
   };
 
   return (
-    <div className="border border-[var(--border-color)] bg-[var(--bg-primary)] rounded-xl overflow-hidden shadow-sm relative">
+    <div className="blog-editor-wrap relative border border-[var(--border-color)] rounded-2xl bg-[var(--bg-secondary)] overflow-hidden transition-all duration-300 shadow-sm focus-within:ring-2 focus-within:ring-blue-600/10 focus-within:border-blue-600">
       
       {/* Editor overlay loader */}
       {isUploading && (
-        <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 flex items-center justify-center gap-2 text-white font-semibold text-sm">
-          <Loader2 size={18} className="animate-spin" />
+        <div className="blog-editor-overlay-loader absolute inset-0 z-50 flex items-center justify-center gap-3 bg-[var(--bg-primary)]/80 backdrop-blur-xs text-[var(--text-primary)] font-semibold text-sm">
+          <Loader2 size={18} className="animate-spin text-blue-600" />
           <span>Uploading Image...</span>
         </div>
       )}
 
       {/* Formatting Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 p-2 bg-[var(--bg-hover)] border-b border-[var(--border-color)] text-[var(--text-secondary)] select-none">
+      <div className="blog-editor-toolbar flex flex-wrap items-center gap-1.5 p-3 bg-slate-50/50 dark:bg-slate-900/30 border-b border-[var(--border-color)] select-none">
         
         {/* Headings dropdown */}
-        <div className="relative group">
+        <div className="blog-editor-dropdown relative group">
           <button
             type="button"
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] text-xs font-semibold"
+            className="blog-editor-dropdown-trigger inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-blue-50/30 dark:hover:bg-blue-950/20 hover:text-blue-600 dark:hover:text-blue-400 rounded-lg transition-colors cursor-pointer"
           >
             <span>Paragraph / Headings</span>
             <ChevronDown size={12} />
           </button>
-          <div className="absolute left-0 top-full mt-1 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg shadow-lg py-1 hidden group-hover:block z-30 min-w-[150px]">
+          <div className="blog-editor-dropdown-menu absolute left-0 top-full mt-1 z-30 hidden group-hover:block w-44 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl shadow-lg py-1.5 overflow-hidden">
             <button
               type="button"
               onClick={() => editor.chain().focus().setParagraph().run()}
-              className={`w-full text-left px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)] ${editor.isActive("paragraph") ? "font-bold text-[var(--primary)]" : ""}`}
+              className={`blog-editor-dropdown-item w-full text-left px-4 py-2 text-xs font-medium cursor-pointer transition-all duration-200 ${
+                editor.isActive("paragraph")
+                  ? "bg-blue-600 text-white font-bold"
+                  : "text-[var(--text-primary)] hover:bg-blue-50/50 dark:hover:bg-blue-950/30 hover:text-blue-600 dark:hover:text-blue-400"
+              }`}
             >
               Paragraph
             </button>
             <button
               type="button"
               onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-              className={`w-full text-left px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)] ${editor.isActive("heading", { level: 1 }) ? "font-bold text-[var(--primary)]" : ""}`}
+              className={`blog-editor-dropdown-item w-full text-left px-4 py-2 text-xs font-medium cursor-pointer transition-all duration-200 ${
+                editor.isActive("heading", { level: 1 })
+                  ? "bg-blue-600 text-white font-bold"
+                  : "text-[var(--text-primary)] hover:bg-blue-50/50 dark:hover:bg-blue-950/30 hover:text-blue-600 dark:hover:text-blue-400"
+              }`}
             >
               Heading 1
             </button>
             <button
               type="button"
               onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              className={`w-full text-left px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)] ${editor.isActive("heading", { level: 2 }) ? "font-bold text-[var(--primary)]" : ""}`}
+              className={`blog-editor-dropdown-item w-full text-left px-4 py-2 text-xs font-medium cursor-pointer transition-all duration-200 ${
+                editor.isActive("heading", { level: 2 })
+                  ? "bg-blue-600 text-white font-bold"
+                  : "text-[var(--text-primary)] hover:bg-blue-50/50 dark:hover:bg-blue-950/30 hover:text-blue-600 dark:hover:text-blue-400"
+              }`}
             >
               Heading 2
             </button>
             <button
               type="button"
               onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-              className={`w-full text-left px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)] ${editor.isActive("heading", { level: 3 }) ? "font-bold text-[var(--primary)]" : ""}`}
+              className={`blog-editor-dropdown-item w-full text-left px-4 py-2 text-xs font-medium cursor-pointer transition-all duration-200 ${
+                editor.isActive("heading", { level: 3 })
+                  ? "bg-blue-600 text-white font-bold"
+                  : "text-[var(--text-primary)] hover:bg-blue-50/50 dark:hover:bg-blue-950/30 hover:text-blue-600 dark:hover:text-blue-400"
+              }`}
             >
               Heading 3
             </button>
           </div>
         </div>
 
-        <div className="h-4 w-[1px] bg-[var(--border-color)] mx-1" />
+        <div className="blog-editor-divider w-[1px] h-5 bg-[var(--border-color)] mx-1" />
 
         {/* Formatting Marks */}
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleBold().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("bold") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("bold")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Bold"
         >
           <Bold size={15} />
@@ -271,7 +296,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleItalic().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("italic") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("italic")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Italic"
         >
           <Italic size={15} />
@@ -280,7 +309,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleUnderline().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("underline") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("underline")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Underline"
         >
           <UnderlineIcon size={15} />
@@ -289,7 +322,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleStrike().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("strike") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("strike")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Strikethrough"
         >
           <Strikethrough size={15} />
@@ -298,19 +335,27 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleHighlight().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("highlight") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("highlight")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Highlight Text"
         >
           <Highlighter size={15} />
         </button>
 
-        <div className="h-4 w-[1px] bg-[var(--border-color)] mx-1" />
+        <div className="blog-editor-divider w-[1px] h-5 bg-[var(--border-color)] mx-1" />
 
         {/* Text Alignment */}
         <button
           type="button"
           onClick={() => editor.chain().focus().setTextAlign("left").run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive({ textAlign: "left" }) ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive({ textAlign: "left" })
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Align Left"
         >
           <AlignLeft size={15} />
@@ -319,7 +364,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().setTextAlign("center").run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive({ textAlign: "center" }) ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive({ textAlign: "center" })
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Align Center"
         >
           <AlignCenter size={15} />
@@ -328,7 +377,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().setTextAlign("right").run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive({ textAlign: "right" }) ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive({ textAlign: "right" })
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Align Right"
         >
           <AlignRight size={15} />
@@ -337,19 +390,27 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().setTextAlign("justify").run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive({ textAlign: "justify" }) ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive({ textAlign: "justify" })
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Align Justify"
         >
           <AlignJustify size={15} />
         </button>
 
-        <div className="h-4 w-[1px] bg-[var(--border-color)] mx-1" />
+        <div className="blog-editor-divider w-[1px] h-5 bg-[var(--border-color)] mx-1" />
 
         {/* Lists */}
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleBulletList().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("bulletList") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("bulletList")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Bullet List"
         >
           <List size={15} />
@@ -358,7 +419,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("orderedList") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("orderedList")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Numbered List"
         >
           <ListOrdered size={15} />
@@ -367,19 +432,27 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleTaskList().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("taskList") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("taskList")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Task Checklist"
         >
           <CheckSquare size={15} />
         </button>
 
-        <div className="h-4 w-[1px] bg-[var(--border-color)] mx-1" />
+        <div className="blog-editor-divider w-[1px] h-5 bg-[var(--border-color)] mx-1" />
 
         {/* Blocks */}
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("blockquote") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("blockquote")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Blockquote"
         >
           <Quote size={15} />
@@ -388,7 +461,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("codeBlock") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("codeBlock")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Code Block"
         >
           <Terminal size={15} />
@@ -397,7 +474,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleCode().run()}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("code") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("code")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Inline Code"
         >
           <Code size={15} />
@@ -406,13 +487,13 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => editor.chain().focus().setHorizontalRule().run()}
-          className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+          className="blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border border-transparent"
           title="Horizontal Rule Line"
         >
           <Minus size={15} />
         </button>
 
-        <div className="h-4 w-[1px] bg-[var(--border-color)] mx-1" />
+        <div className="blog-editor-divider w-[1px] h-5 bg-[var(--border-color)] mx-1" />
 
         {/* Links, Images, Tables & Video Embeds */}
         <button
@@ -421,7 +502,11 @@ export default function BlogEditor({ value, onChange }) {
             setLinkUrl(editor.getAttributes("link").href || "");
             setShowLinkModal(true);
           }}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("link") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("link")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Insert URL Link"
         >
           <Link2 size={15} />
@@ -430,7 +515,7 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={triggerLocalImageUpload}
-          className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)]"
+          className="blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border border-transparent"
           title="Upload Content Image"
         >
           <ImageIcon size={15} />
@@ -439,7 +524,11 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => setShowTableModal(true)}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("table") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("table")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Insert Grid Table"
         >
           <TableIcon size={15} />
@@ -448,20 +537,24 @@ export default function BlogEditor({ value, onChange }) {
         <button
           type="button"
           onClick={() => setShowYoutubeModal(true)}
-          className={`p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] ${editor.isActive("youtube") ? "bg-[var(--primary-glow)] text-[var(--primary)]" : ""}`}
+          className={`blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer border ${
+            editor.isActive("youtube")
+              ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-100/50 dark:border-blue-900/50"
+              : "text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border-transparent"
+          }`}
           title="Embed YouTube Video"
         >
           <Video size={15} />
         </button>
 
-        <div className="h-4 w-[1px] bg-[var(--border-color)] mx-1" />
+        <div className="blog-editor-divider w-[1px] h-5 bg-[var(--border-color)] mx-1" />
 
         {/* Undo/Redo */}
         <button
           type="button"
           onClick={() => editor.chain().focus().undo().run()}
           disabled={!editor.can().undo()}
-          className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:pointer-events-none"
+          className="blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border border-transparent disabled:opacity-40 disabled:pointer-events-none"
           title="Undo"
         >
           <Undo2 size={15} />
@@ -471,7 +564,7 @@ export default function BlogEditor({ value, onChange }) {
           type="button"
           onClick={() => editor.chain().focus().redo().run()}
           disabled={!editor.can().redo()}
-          className="p-1.5 rounded-lg hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:pointer-events-none"
+          className="blog-editor-toolbar-btn p-2 rounded-lg transition-all duration-200 cursor-pointer text-[var(--text-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border border-transparent disabled:opacity-40 disabled:pointer-events-none"
           title="Redo"
         >
           <Redo2 size={15} />
@@ -482,24 +575,24 @@ export default function BlogEditor({ value, onChange }) {
           type="color"
           onInput={(e) => editor.chain().focus().setColor(e.target.value).run()}
           value={editor.getAttributes("textStyle").color || "#ffffff"}
-          className="w-5 h-5 rounded cursor-pointer border border-[var(--border-color)] bg-transparent p-0"
+          className="blog-editor-color-picker w-6.5 h-6.5 rounded-full border border-[var(--border-color)] cursor-pointer overflow-hidden p-0 bg-transparent outline-none flex-shrink-0"
           title="Text Color"
         />
 
       </div>
 
       {/* Editor Content Area */}
-      <div className="editor-rich-content bg-[var(--bg-primary)]">
+      <div className="editor-rich-content bg-[var(--bg-secondary)] min-h-[400px] border-t border-[var(--border-color)]">
         <EditorContent editor={editor} />
       </div>
 
       {/* Link Insertion Modal Dialog */}
       {showLinkModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] p-6 rounded-2xl w-full max-w-sm shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-              <h3 className="font-bold text-[var(--text-primary)] text-sm">Add Web Link URL</h3>
-              <button type="button" onClick={() => setShowLinkModal(false)} className="text-[var(--text-secondary)] hover:text-rose-500">
+        <div className="blog-editor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="blog-editor-modal-card bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-6 w-full max-w-sm flex flex-col gap-4">
+            <div className="blog-editor-modal-header flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+              <h3 className="blog-editor-modal-title text-sm font-bold text-[var(--text-primary)]">Add Web Link URL</h3>
+              <button type="button" onClick={() => setShowLinkModal(false)} className="blog-editor-modal-close-btn text-[var(--text-secondary)] hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -508,11 +601,11 @@ export default function BlogEditor({ value, onChange }) {
               placeholder="https://example.com"
               value={linkUrl}
               onChange={(e) => setLinkUrl(e.target.value)}
-              className="form-control w-full bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+              className="blog-editor-modal-input w-full px-3.5 py-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)]"
             />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowLinkModal(false)} className="btn btn-secondary text-xs py-2 px-4 rounded-xl">Cancel</button>
-              <button type="button" onClick={setLink} className="btn btn-primary text-xs py-2 px-4 rounded-xl font-bold">Apply Link</button>
+            <div className="blog-editor-modal-actions flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onClick={() => setShowLinkModal(false)} className="cancel px-4 py-2 text-xs font-semibold rounded-xl text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">Cancel</button>
+              <button type="button" onClick={setLink} className="confirm px-4 py-2 text-xs font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-md shadow-blue-500/10 cursor-pointer">Apply Link</button>
             </div>
           </div>
         </div>
@@ -520,11 +613,11 @@ export default function BlogEditor({ value, onChange }) {
 
       {/* YouTube Embed Modal Dialog */}
       {showYoutubeModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] p-6 rounded-2xl w-full max-w-md shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-              <h3 className="font-bold text-[var(--text-primary)] text-sm">Embed YouTube Video</h3>
-              <button type="button" onClick={() => setShowYoutubeModal(false)} className="text-[var(--text-secondary)] hover:text-rose-500">
+        <div className="blog-editor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="blog-editor-modal-card wide bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-6 w-full max-w-md flex flex-col gap-4">
+            <div className="blog-editor-modal-header flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+              <h3 className="blog-editor-modal-title text-sm font-bold text-[var(--text-primary)]">Embed YouTube Video</h3>
+              <button type="button" onClick={() => setShowYoutubeModal(false)} className="blog-editor-modal-close-btn text-[var(--text-secondary)] hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -533,11 +626,11 @@ export default function BlogEditor({ value, onChange }) {
               placeholder="https://www.youtube.com/watch?v=..."
               value={youtubeUrl}
               onChange={(e) => setYoutubeUrl(e.target.value)}
-              className="form-control w-full bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+              className="blog-editor-modal-input w-full px-3.5 py-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)]"
             />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowYoutubeModal(false)} className="btn btn-secondary text-xs py-2 px-4 rounded-xl">Cancel</button>
-              <button type="button" onClick={addYoutubeVideo} className="btn btn-primary text-xs py-2 px-4 rounded-xl font-bold">Insert Video</button>
+            <div className="blog-editor-modal-actions flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onClick={() => setShowYoutubeModal(false)} className="cancel px-4 py-2 text-xs font-semibold rounded-xl text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">Cancel</button>
+              <button type="button" onClick={addYoutubeVideo} className="confirm px-4 py-2 text-xs font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-md shadow-blue-500/10 cursor-pointer">Insert Video</button>
             </div>
           </div>
         </div>
@@ -545,41 +638,41 @@ export default function BlogEditor({ value, onChange }) {
 
       {/* Grid Table Creation Modal Dialog */}
       {showTableModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] p-6 rounded-2xl w-full max-w-sm shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-              <h3 className="font-bold text-[var(--text-primary)] text-sm">Insert Grid Table</h3>
-              <button type="button" onClick={() => setShowTableModal(false)} className="text-[var(--text-secondary)] hover:text-rose-500">
+        <div className="blog-editor-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="blog-editor-modal-card bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-6 w-full max-w-sm flex flex-col gap-4">
+            <div className="blog-editor-modal-header flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+              <h3 className="blog-editor-modal-title text-sm font-bold text-[var(--text-primary)]">Insert Grid Table</h3>
+              <button type="button" onClick={() => setShowTableModal(false)} className="blog-editor-modal-close-btn text-[var(--text-secondary)] hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-lg transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1 font-semibold">Rows Count</label>
+            <div className="blog-editor-modal-grid grid grid-cols-2 gap-4">
+              <div className="blog-editor-modal-grid-col flex flex-col gap-1.5">
+                <label className="text-xs font-bold text-[var(--text-secondary)]">Rows Count</label>
                 <input
                   type="number"
                   min="1"
                   max="15"
                   value={tableRows}
                   onChange={(e) => setTableRows(parseInt(e.target.value, 10))}
-                  className="form-control w-full bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3 py-2 text-sm outline-none"
+                  className="blog-editor-modal-input w-full px-3.5 py-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)]"
                 />
               </div>
-              <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1 font-semibold">Columns Count</label>
+              <div className="blog-editor-modal-grid-col flex flex-col gap-1.5">
+                <label className="text-xs font-bold text-[var(--text-secondary)]">Columns Count</label>
                 <input
                   type="number"
                   min="1"
                   max="10"
                   value={tableCols}
                   onChange={(e) => setTableCols(parseInt(e.target.value, 10))}
-                  className="form-control w-full bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3 py-2 text-sm outline-none"
+                  className="blog-editor-modal-input w-full px-3.5 py-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)]"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowTableModal(false)} className="btn btn-secondary text-xs py-2 px-4 rounded-xl">Cancel</button>
-              <button type="button" onClick={insertTable} className="btn btn-primary text-xs py-2 px-4 rounded-xl font-bold">Create Table</button>
+            <div className="blog-editor-modal-actions flex items-center justify-end gap-2.5 pt-2">
+              <button type="button" onClick={() => setShowTableModal(false)} className="cancel px-4 py-2 text-xs font-semibold rounded-xl text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">Cancel</button>
+              <button type="button" onClick={insertTable} className="confirm px-4 py-2 text-xs font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-md shadow-blue-500/10 cursor-pointer">Create Table</button>
             </div>
           </div>
         </div>

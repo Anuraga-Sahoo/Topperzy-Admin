@@ -1,12 +1,13 @@
 import { v2 as cloudinary } from "cloudinary";
 
-const isCloudinaryConfigured =
-  process.env.CLOUDINARY_CLOUD_NAME &&
-  !process.env.CLOUDINARY_CLOUD_NAME.includes("your_") &&
-  process.env.CLOUDINARY_API_KEY &&
-  !process.env.CLOUDINARY_API_KEY.includes("your_") &&
-  process.env.CLOUDINARY_API_SECRET &&
-  !process.env.CLOUDINARY_API_SECRET.includes("your_");
+// const isCloudinaryConfigured =
+//   process.env.CLOUDINARY_CLOUD_NAME &&
+//   !process.env.CLOUDINARY_CLOUD_NAME.includes("your_") &&
+//   process.env.CLOUDINARY_API_KEY &&
+//   !process.env.CLOUDINARY_API_KEY.includes("your_") &&
+//   process.env.CLOUDINARY_API_SECRET &&
+//   !process.env.CLOUDINARY_API_SECRET.includes("your_");
+const isCloudinaryConfigured = true
 
 if (isCloudinaryConfigured) {
   cloudinary.config({

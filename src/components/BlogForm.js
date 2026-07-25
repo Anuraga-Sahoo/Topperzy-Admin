@@ -39,10 +39,26 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
   const [contentHtml, setContentHtml] = useState(initialData?.content || "");
   const [coverImage, setCoverImage] = useState(initialData?.coverImage || "");
   const [coverImagePublicId, setCoverImagePublicId] = useState(initialData?.coverImagePublicId || "");
+  const [sessionUploadedImages, setSessionUploadedImages] = useState([]);
   const [tags, setTags] = useState(initialData?.tags || []);
   const [tagInput, setTagInput] = useState("");
   const [keywords, setKeywords] = useState(initialData?.keywords || []);
   const [keywordInput, setKeywordInput] = useState("");
+
+  // Helper: Extract Cloudinary public IDs of content images in TipTap editor HTML
+  const extractContentImagePublicIds = (html) => {
+    if (!html) return [];
+    const regex = /https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/v\d+\/([a-zA-Z0-9_\-/]+)\.[a-z]+/g;
+    const publicIds = [];
+    let match;
+    while ((match = regex.exec(html)) !== null) {
+      const publicId = match[1];
+      if (publicId.startsWith("blogs/content")) {
+        publicIds.push(publicId);
+      }
+    }
+    return publicIds;
+  };
 
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -272,6 +288,8 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
       return;
     }
     
+    const oldTempPublicId = coverImagePublicId;
+    
     setUploadingCover(true);
     setUploadProgress(10);
     
@@ -298,8 +316,21 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
       }
 
       const data = await res.json();
+
+      // Clean up previous unsaved cover image from Cloudinary
+      if (oldTempPublicId && oldTempPublicId !== initialData?.coverImagePublicId) {
+        try {
+          await fetch(`/api/upload?publicId=${encodeURIComponent(oldTempPublicId)}`, {
+            method: "DELETE",
+          });
+        } catch (err) {
+          console.error("Failed to clean up replaced cover image:", err);
+        }
+      }
+
       setCoverImage(data.secure_url);
       setCoverImagePublicId(data.public_id);
+      setSessionUploadedImages((prev) => [...prev, data.public_id]);
       setIsDirtyState(true);
       showToast("success", "Cover image uploaded successfully!");
     } catch (err) {
@@ -311,7 +342,16 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
     }
   };
 
-  const handleRemoveCover = () => {
+  const handleRemoveCover = async () => {
+    if (coverImagePublicId && coverImagePublicId !== initialData?.coverImagePublicId) {
+      try {
+        await fetch(`/api/upload?publicId=${encodeURIComponent(coverImagePublicId)}`, {
+          method: "DELETE",
+        });
+      } catch (err) {
+        console.error("Failed to delete temp cover image:", err);
+      }
+    }
     setCoverImage("");
     setCoverImagePublicId("");
     setIsDirtyState(true);
@@ -355,6 +395,26 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
 
   // Submission handler
   const saveBlog = async (statusVal) => {
+    // 1. Clean up any unused images uploaded during this session
+    const activeContentIds = extractContentImagePublicIds(contentHtml);
+    const unusedImages = sessionUploadedImages.filter(
+      (publicId) => publicId !== coverImagePublicId && !activeContentIds.includes(publicId)
+    );
+
+    if (unusedImages.length > 0) {
+      try {
+        await Promise.all(
+          unusedImages.map((publicId) =>
+            fetch(`/api/upload?publicId=${encodeURIComponent(publicId)}`, {
+              method: "DELETE",
+            })
+          )
+        );
+      } catch (err) {
+        console.error("Error cleaning up unused session images:", err);
+      }
+    }
+
     const payload = {
       title: watch("title"),
       slug: watch("slug"),
@@ -482,7 +542,7 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
   };
 
   return (
-    <div className="container-fluid space-y-6">
+    <div className="cms-form-page w-full min-h-screen bg-[var(--bg-primary)] py-6 px-4 sm:px-6 lg:px-8 font-sans">
       {/* Toast Alert popups */}
       <AnimatePresence>
         {toast && (
@@ -490,21 +550,19 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className={`fixed top-4 right-4 z-[9999] flex items-center gap-2 p-4 rounded-xl shadow-lg border text-white ${
-              toast.type === "success" ? "bg-emerald-600 border-emerald-500" :
-              toast.type === "warning" ? "bg-amber-600 border-amber-500 text-slate-900" :
-              "bg-rose-600 border-rose-500"
+            className={`cms-toast ${toast.type || "error"} fixed top-6 right-6 z-50 flex items-center gap-2 p-4 rounded-xl shadow-xl text-white font-semibold text-sm ${
+              toast.type === "success" ? "bg-emerald-600 border border-emerald-500" : toast.type === "warning" ? "bg-amber-500 border border-amber-400" : "bg-red-600 border border-red-500"
             }`}
           >
             <AlertTriangle size={18} />
-            <span className="text-sm font-semibold">{toast.message}</span>
+            <span>{toast.message}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Title Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="cms-form-header-bar sticky top-0 z-40 bg-[var(--bg-primary)]/80 backdrop-blur-md border-b border-[var(--border-color)] py-4 mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all duration-300">
+        <div className="cms-form-header-title-wrap flex items-center gap-4">
           <button
             type="button"
             onClick={() => {
@@ -514,28 +572,28 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
               }
               router.push("/admin/blogs");
             }}
-            className="p-2.5 border border-[var(--border-color)] rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] transition-all bg-[var(--bg-secondary)]"
+            className="cms-form-back-btn w-9 h-9 flex items-center justify-center text-[var(--text-secondary)] border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-[var(--bg-hover)] rounded-xl transition-all duration-200 shadow-sm cursor-pointer"
           >
             <ArrowLeft size={16} />
           </button>
           <div>
-            <h1 className="text-3xl font-extrabold text-[var(--text-primary)] font-sans tracking-tight">
+            <h1 className="cms-form-header-title text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
               {isEdit ? "Edit Blog" : "Compose Blog"}
             </h1>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            <p className="cms-form-header-subtitle text-xs text-[var(--text-secondary)] mt-0.5">
               Draft or publish detailed tutorials, study manuals, and leadership analyses.
             </p>
           </div>
         </div>
 
         {/* Action button triggers */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="cms-form-actions flex flex-wrap items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() => setPreviewOpen(true)}
-            className="btn btn-secondary flex items-center gap-2 py-2.5 text-xs font-semibold justify-center w-full sm:w-auto rounded-xl"
+            className="px-4 py-2.5 text-xs font-bold rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:scale-95 transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
           >
-            <Eye size={15} />
+            <Eye size={14} />
             <span>Preview</span>
           </button>
           
@@ -543,9 +601,9 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
             type="button"
             onClick={() => saveBlog("Draft")}
             disabled={isSavingDraft || isPublishing}
-            className="btn btn-secondary flex items-center gap-2 py-2.5 text-xs font-semibold justify-center w-full sm:w-auto rounded-xl"
+            className="px-4 py-2.5 text-xs font-bold rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
           >
-            {isSavingDraft ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+            {isSavingDraft ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
             <span>Save Draft</span>
           </button>
 
@@ -553,53 +611,53 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
             type="button"
             onClick={() => saveBlog("Published")}
             disabled={isSavingDraft || isPublishing}
-            className="btn btn-primary flex items-center gap-2 py-2.5 text-xs font-bold justify-center w-full sm:w-auto rounded-xl shadow-md hover:shadow-lg"
+            className="px-5 py-2.5 text-xs font-bold rounded-xl bg-blue-600 text-white hover:bg-blue-700 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-2 shadow-md shadow-blue-500/10 cursor-pointer"
           >
-            {isPublishing ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle size={15} />}
+            {isPublishing ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
             <span>Publish Post</span>
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+      <div className="cms-form-grid grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Left Column Area (3 Cols) */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="cms-form-main-col lg:col-span-8 flex flex-col gap-8">
           
           {/* Main Info Card */}
-          <div className="card p-6 bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-sm rounded-2xl space-y-5">
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-xs p-6 sm:p-8 flex flex-col gap-6 transition-all duration-300">
             
             {/* Title Block */}
             <div className="relative">
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Blog Title</label>
+              <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Blog Title</label>
               <input
                 type="text"
                 {...register("title", {
                   onChange: () => setIsDirtyState(true)
                 })}
                 placeholder="Compose a compelling title..."
-                className={`form-control w-full px-4 py-3 bg-[var(--bg-primary)] border ${
-                  errors.title ? "border-rose-500 focus:border-rose-500" : "border-[var(--border-color)] focus:border-[var(--primary)]"
-                } text-[var(--text-primary)] text-lg font-bold rounded-xl placeholder-[var(--text-muted)] outline-none transition-all`}
+                className={`w-full h-12 px-4 bg-[var(--bg-primary)] border text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-base font-bold transition-all duration-200 placeholder-[var(--text-muted)] ${
+                  errors.title ? "border-red-500 focus:ring-red-500/20 focus:border-red-500" : "border-[var(--border-color)]"
+                }`}
               />
-              {errors.title && <p className="text-[11px] text-rose-500 font-semibold mt-1">{errors.title.message}</p>}
+              {errors.title && <p className="cms-field-error text-xs font-semibold text-red-500 mt-1.5 flex items-center gap-1"><AlertTriangle size={12} /> {errors.title.message}</p>}
             </div>
 
             {/* Slug Block */}
             <div>
-              <div className="flex items-center justify-between mb-2 select-none">
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Slug (Custom URL)</label>
+              <div className="flex items-center justify-between mb-2 user-select-none">
+                <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-0">Slug (Custom URL)</label>
                 <button
                   type="button"
                   onClick={() => setAutoSlug(!autoSlug)}
-                  className="text-xs text-[var(--primary)] hover:underline flex items-center gap-1 font-semibold"
+                  className="cms-slug-lock-btn inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 border border-blue-100/50 dark:border-blue-900/30 rounded-lg transition-all cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-900/40"
                 >
                   <Sparkles size={12} />
                   {autoSlug ? "Lock Slug" : "Auto Slug"}
                 </button>
               </div>
-              <div className="flex rounded-xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-primary)]">
-                <span className="bg-[var(--bg-hover)] text-[var(--text-secondary)] text-sm px-4 flex items-center border-r border-[var(--border-color)] font-semibold select-none">
+              <div className="cms-slug-input-group flex items-center h-12 border border-[var(--border-color)] rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-600 transition-all duration-200 bg-[var(--bg-primary)]">
+                <span className="cms-slug-prefix px-3.5 bg-[var(--bg-hover)] text-[var(--text-secondary)] text-sm font-semibold border-r border-[var(--border-color)] h-full flex items-center select-none">
                   blogs/
                 </span>
                 <input
@@ -610,34 +668,37 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                       setIsDirtyState(true);
                     }
                   })}
-                  className="bg-transparent border-0 rounded-none w-full px-4 py-2.5 text-sm text-[var(--text-primary)] outline-none"
+                  className="cms-slug-input w-full px-3.5 text-sm bg-transparent text-[var(--text-primary)] outline-none placeholder-[var(--text-muted)] border-none"
                   placeholder="custom-article-url"
                 />
               </div>
-              {errors.slug && <p className="text-[11px] text-rose-500 font-semibold mt-1">{errors.slug.message}</p>}
+              {errors.slug && <p className="cms-field-error text-xs font-semibold text-red-500 mt-1.5 flex items-center gap-1"><AlertTriangle size={12} /> {errors.slug.message}</p>}
             </div>
 
             {/* Excerpt Summary Block */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Short Summary (Excerpt)</label>
+              <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Short Summary (Excerpt)</label>
               <textarea
                 {...register("excerpt", {
                   onChange: () => setIsDirtyState(true)
                 })}
                 placeholder="Provide a brief summary of the article. This is used in grid lists and google previews..."
                 rows={3}
-                className="form-control w-full px-4 py-3 bg-[var(--bg-primary)] border border-[var(--border-color)] focus:border-[var(--primary)] text-[var(--text-primary)] rounded-xl placeholder-[var(--text-muted)] text-sm outline-none resize-none leading-relaxed transition-all"
+                className="w-full px-4 py-3 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)] resize-none"
               />
             </div>
 
             {/* Rich Editor Block */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-3">Blog Content</label>
+              <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-3 block">Blog Content</label>
               <BlogEditor
                 value={contentHtml}
                 onChange={(html) => {
                   setContentHtml(html);
                   setIsDirtyState(true);
+                }}
+                onImageUpload={(publicId) => {
+                  setSessionUploadedImages((prev) => [...prev, publicId]);
                 }}
               />
             </div>
@@ -645,14 +706,14 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
           </div>
 
           {/* SEO Metadata Card */}
-          <div className="card overflow-hidden bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-sm rounded-2xl p-0">
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-xs overflow-hidden flex flex-col">
             <button
               type="button"
               onClick={() => setSeoOpen(!seoOpen)}
-              className="flex items-center justify-between w-full p-5 bg-[var(--bg-hover)]/40 border-b border-[var(--border-color)] hover:bg-[var(--bg-hover)] transition-all font-bold text-[var(--text-primary)]"
+              className="cms-seo-toggle-btn w-full flex items-center justify-between p-5 sm:p-6 text-left font-bold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors border-b border-[var(--border-color)] cursor-pointer select-none"
             >
-              <div className="flex items-center gap-2">
-                <Settings size={18} className="text-[var(--text-secondary)]" />
+              <div className="label-wrap flex items-center gap-2.5 text-sm sm:text-base font-extrabold">
+                <Settings size={18} />
                 <span>Search Engine Optimization (SEO) & Previews</span>
               </div>
               {seoOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -664,82 +725,82 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                   initial={{ height: 0 }}
                   animate={{ height: "auto" }}
                   exit={{ height: 0 }}
-                  className="overflow-hidden"
+                  style={{ overflow: "hidden" }}
                 >
-                  <div className="p-6 space-y-6">
+                  <div className="cms-seo-panel p-6 flex flex-col gap-6">
                     
                     {/* Live Google Search Preview card */}
-                    <div className="bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl p-5 space-y-2.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-semibold border-b border-[var(--border-color)] pb-2 select-none">
+                    <div className="border border-[var(--border-color)] rounded-xl p-5 bg-[var(--bg-primary)]/50 flex flex-col gap-2">
+                      <div className="cms-seo-snippet-header flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-color)] pb-2 mb-1">
                         <Search size={12} />
                         <span>Google Search Snippet Card Mockup</span>
                       </div>
                       
                       {/* Search Link Title */}
-                      <h4 className="text-lg font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer truncate leading-tight">
+                      <h4 className="cms-seo-snippet-title text-base sm:text-lg font-bold text-blue-600 dark:text-blue-400 leading-snug line-clamp-1">
                         {watchSeoTitle || watchTitle || "Draft Blog Post Title - Topperzy"}
                       </h4>
                       
                       {/* Search breadcrumb URL */}
-                      <div className="text-[11px] text-emerald-600 dark:text-emerald-500 font-semibold truncate leading-none">
+                      <div className="cms-seo-snippet-url text-xs font-semibold text-emerald-600 dark:text-emerald-400 truncate">
                         https://topperzy.com/blogs/{watchSlug || "slug-url"}
                       </div>
                       
                       {/* Search Snippet Excerpt */}
-                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2">
+                      <p className="cms-seo-snippet-desc text-xs leading-relaxed text-[var(--text-secondary)] line-clamp-2">
                         {watchSeoDescription || watch("excerpt") || "Provide an SEO Description or Excerpt summary to display Google search snippet information."}
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="cms-grid-cols-2-responsive grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* SEO Title */}
                       <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Meta Title Override</label>
+                        <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Meta Title Override</label>
                         <input
                           type="text"
                           {...register("seoTitle", {
                             onChange: () => setIsDirtyState(true)
                           })}
                           placeholder="Title tag default: Blog Title"
-                          className="form-control w-full px-4 py-2.5 bg-[var(--bg-primary)] border border-[var(--border-color)] focus:border-[var(--primary)] text-[var(--text-primary)] rounded-xl placeholder-[var(--text-muted)] text-sm outline-none transition-all"
+                          className="w-full h-12 px-4 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)]"
                         />
                       </div>
 
                       {/* Canonical URL */}
                       <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Canonical Link</label>
+                        <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Canonical Link</label>
                         <input
                           type="url"
                           {...register("canonicalUrl", {
                             onChange: () => setIsDirtyState(true)
                           })}
                           placeholder="https://topperzy.com/blogs/canonical-link"
-                          className="form-control w-full px-4 py-2.5 bg-[var(--bg-primary)] border border-[var(--border-color)] focus:border-[var(--primary)] text-[var(--text-primary)] rounded-xl placeholder-[var(--text-muted)] text-sm outline-none transition-all"
+                          className="w-full h-12 px-4 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)]"
                         />
                       </div>
                     </div>
 
                     {/* SEO Description */}
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Meta Description Snippet</label>
+                      <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Meta Description Snippet</label>
                       <textarea
                         {...register("seoDescription", {
                           onChange: () => setIsDirtyState(true)
                         })}
                         placeholder="Write a custom Google search card snippet meta description..."
                         rows={3}
-                        className="form-control w-full px-4 py-3 bg-[var(--bg-primary)] border border-[var(--border-color)] focus:border-[var(--primary)] text-[var(--text-primary)] rounded-xl placeholder-[var(--text-muted)] text-sm outline-none resize-none transition-all"
+                        className="w-full px-4 py-3 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm transition-all duration-200 placeholder-[var(--text-muted)] resize-none"
                       />
                     </div>
 
                     {/* Keywords tags */}
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">SEO Keywords</label>
-                      <div className="flex flex-wrap items-center gap-1.5 p-2 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl focus-within:border-[var(--primary)] min-h-11 transition-all">
+                      <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">SEO Keywords</label>
+                      <div className="cms-tag-pills-wrap flex flex-wrap items-center gap-2 p-2 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl min-h-[48px] focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-600 transition-all duration-200">
                         {keywords.map((kw, i) => (
-                          <span key={i} className="flex items-center gap-1 text-[11px] bg-[var(--primary-glow)] border border-[var(--primary)]/30 text-[var(--primary)] px-2.5 py-1 rounded-lg font-semibold">
+                          <span key={i} className="cms-tag-pill seo-keyword inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-955/30 text-amber-600 dark:text-amber-400 border border-amber-100/50 dark:border-amber-900/30">
                             {kw}
-                            <button type="button" onClick={() => handleRemoveKeyword(kw)} className="text-[var(--primary)] hover:text-rose-500 transition-colors">
+                            <button type="button" onClick={() => handleRemoveKeyword(kw)} className="hover:text-red-500 p-0.5 rounded transition-colors flex items-center justify-center cursor-pointer">
                               <X size={11} />
                             </button>
                           </span>
@@ -750,7 +811,7 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                           value={keywordInput}
                           onChange={(e) => setKeywordInput(e.target.value)}
                           onKeyDown={handleAddKeyword}
-                          className="bg-transparent border-0 outline-none flex-grow text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] min-w-[150px] px-1"
+                          className="flex-grow min-w-[120px] px-2 py-1 bg-transparent text-xs text-[var(--text-primary)] outline-none border-none placeholder-[var(--text-muted)]"
                         />
                       </div>
                     </div>
@@ -764,20 +825,20 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
         </div>
 
         {/* Right Column Sidebar Area (1 Col) */}
-        <div className="lg:col-span-1 space-y-6">
+        <div className="cms-form-side-col lg:col-span-4 lg:sticky lg:top-[90px] h-fit flex flex-col gap-6">
           
           {/* Status settings Card */}
-          <div className="card p-6 bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-sm rounded-2xl space-y-5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-color)] pb-2 select-none">Publish Settings</h3>
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-xs p-6 flex flex-col gap-5 transition-all duration-300">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-color)] pb-3 select-none">Publish Settings</h3>
             
             {/* Status Select */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">Publish Status</label>
+              <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Publish Status</label>
               <select
                 {...register("status", {
                   onChange: () => setIsDirtyState(true)
                 })}
-                className="form-control w-full bg-[var(--bg-primary)] border-[var(--border-color)] text-[var(--text-primary)] rounded-xl p-2.5 text-sm outline-none focus:border-[var(--primary)] cursor-pointer transition-all"
+                className="w-full h-12 px-4 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm transition-all duration-200 cursor-pointer bg-[var(--bg-primary)]"
               >
                 <option value="Draft">Draft</option>
                 <option value="Published">Published</option>
@@ -786,8 +847,8 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
             </div>
 
             {/* Featured toggle */}
-            <div className="flex items-center justify-between py-2 border-y border-[var(--border-color)] select-none">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Featured Post</span>
+            <div className="cms-switch-container flex items-center justify-between py-3 border-y border-[var(--border-color)]">
+              <span className="cms-switch-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Featured Post</span>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
                   type="checkbox"
@@ -796,18 +857,18 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                   })}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--primary)]"></div>
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
               </label>
             </div>
 
             {/* Category selection */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">Category</label>
+              <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Category</label>
               <select
                 {...register("category", {
                   onChange: () => setIsDirtyState(true)
                 })}
-                className="form-control w-full bg-[var(--bg-primary)] border-[var(--border-color)] text-[var(--text-primary)] rounded-xl p-2.5 text-sm outline-none focus:border-[var(--primary)] cursor-pointer transition-all"
+                className="w-full h-12 px-4 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm transition-all duration-200 cursor-pointer bg-[var(--bg-primary)]"
               >
                 <option value="">Select Category...</option>
                 <option value="Tutorials">Tutorials</option>
@@ -816,17 +877,17 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                 <option value="Tips & Tricks">Tips & Tricks</option>
                 <option value="Rankings">Rankings</option>
               </select>
-              {errors.category && <p className="text-[11px] text-rose-500 font-semibold mt-1">{errors.category.message}</p>}
+              {errors.category && <p className="cms-field-error text-xs font-semibold text-red-500 mt-1.5 flex items-center gap-1"><AlertTriangle size={12} /> {errors.category.message}</p>}
             </div>
 
             {/* Keyword tags */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">Pills & Tags</label>
-              <div className="flex flex-wrap items-center gap-1.5 p-2 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl min-h-11 transition-all">
+              <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Pills & Tags</label>
+              <div className="cms-tag-pills-wrap flex flex-wrap items-center gap-2 p-2 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl min-h-[48px] focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-600 transition-all duration-200">
                 {tags.map((t, i) => (
-                  <span key={i} className="flex items-center gap-1 text-[11px] bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-secondary)] px-2.5 py-1 rounded-lg font-semibold">
+                  <span key={i} className="cms-tag-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 border border-blue-100/50 dark:border-blue-900/30">
                     #{t}
-                    <button type="button" onClick={() => handleRemoveTag(t)} className="text-[var(--text-muted)] hover:text-rose-500 transition-colors">
+                    <button type="button" onClick={() => handleRemoveTag(t)} className="hover:text-red-500 p-0.5 rounded transition-colors flex items-center justify-center cursor-pointer">
                       <X size={11} />
                     </button>
                   </span>
@@ -837,7 +898,7 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                   value={tagInput}
                   onChange={(e) => setTagInput(e.target.value)}
                   onKeyDown={handleAddTag}
-                  className="bg-transparent border-0 outline-none flex-grow text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] min-w-[80px] px-1"
+                  className="flex-grow min-w-[80px] px-2 py-1 bg-transparent text-xs text-[var(--text-primary)] outline-none border-none placeholder-[var(--text-muted)]"
                 />
               </div>
             </div>
@@ -845,17 +906,15 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
           </div>
 
           {/* Dynamic SEO health grade card */}
-          <div className="card p-6 bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-sm rounded-2xl text-center space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-color)] pb-2 select-none">SEO Health Grade</h3>
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-xs p-6 text-center flex flex-col items-center gap-4 transition-all duration-300">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-color)] pb-3 select-none w-full">SEO Health Grade</h3>
             
-            <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+            <div className="cms-seo-score-circle-wrap relative w-32 h-32 flex items-center justify-center mt-2">
+              <svg className="cms-seo-score-circle-svg w-full h-full transform -rotate-90" viewBox="0 0 36 36">
                 {/* Background Ring */}
                 <path
-                  className="text-[var(--border-color)]"
-                  strokeWidth="2.5"
-                  stroke="currentColor"
-                  fill="none"
+                  className="cms-seo-score-circle-bg stroke-[2.5] fill-none"
+                  stroke="var(--border-color)"
                   d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                 />
                 {/* Animated Grade Circle */}
@@ -863,23 +922,34 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                   initial={{ strokeDasharray: "0, 100" }}
                   animate={{ strokeDasharray: `${seoScore}, 100` }}
                   transition={{ duration: 0.8, ease: "easeOut" }}
-                  className={getSeoColor(seoScore)}
+                  className="cms-seo-score-circle-fill stroke-[2.5] fill-none transition-all duration-800 ease-out"
+                  stroke={seoScore >= 80 ? "var(--success)" : seoScore >= 50 ? "var(--warning)" : "var(--danger)"}
                   strokeWidth="2.5"
                   strokeDasharray={`${seoScore}, 100`}
                   strokeLinecap="round"
-                  stroke="currentColor"
                   fill="none"
                   d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                 />
               </svg>
-              <div className="absolute flex flex-col items-center">
-                <span className={`text-2xl font-black ${getSeoColor(seoScore)} font-sans`}>{seoScore}</span>
-                <span className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">Score</span>
+              <div className="cms-seo-score-text-wrap absolute inset-0 flex flex-col items-center justify-center">
+                <span
+                  className="cms-seo-score-num text-3xl font-black tracking-tight leading-none mb-1"
+                  style={{
+                    color: seoScore >= 80 ? "var(--success)" : seoScore >= 50 ? "var(--warning)" : "var(--danger)"
+                  }}
+                >{seoScore}</span>
+                <span className="text-[9px] text-xs font-bold uppercase tracking-widest text-[var(--text-secondary)]">Score</span>
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl ${getSeoBg(seoScore)} border border-[var(--border-color)] text-xs text-left leading-relaxed text-[var(--text-secondary)] font-semibold select-none`}>
-              <h4 className="font-bold text-[var(--text-primary)] mb-1 flex items-center gap-1">
+            <div className={`cms-seo-feedback-box text-xs leading-relaxed p-4 rounded-xl text-left border w-full ${
+              seoScore >= 80
+                ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"
+                : seoScore >= 50
+                ? "bg-amber-500/10 border-amber-500/20 text-amber-500"
+                : "bg-rose-500/10 border-rose-500/20 text-rose-500"
+            }`}>
+              <h4 className="font-bold flex items-center gap-1.5  text-sm text-[var(--text-primary)]">
                 <Info size={12} /> Optimization Status
               </h4>
               {seoScore >= 80 ? "Perfect! Your meta-tags, image dimensions, and word ratios are ready to deploy." :
@@ -888,48 +958,48 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
             </div>
 
             {/* Reading Speed & Words stats */}
-            <div className="space-y-3 pt-3 border-t border-[var(--border-color)] text-xs font-semibold text-[var(--text-secondary)]">
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)] flex items-center gap-1"><FileText size={12} /> Word Count:</span>
-                <span className="text-[var(--text-primary)]">{wordCount} words</span>
+            <div className="cms-form-sidebar-stats w-full flex flex-col gap-2.5  p-2 border-t border-[var(--border-color)] ">
+              <div className="cms-form-sidebar-stats-row flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium">
+                <span className="flex items-center gap-1.5 text-[var(--text-secondary)]"><FileText size={12} /> Word Count:</span>
+                <span className="font-bold text-[var(--text-primary)]">{wordCount} words</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-muted)] flex items-center gap-1"><Clock size={12} /> Reading Time:</span>
-                <span className="text-[var(--text-primary)]">{readingTime} min read</span>
+              <div className="cms-form-sidebar-stats-row flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium">
+                <span className="flex items-center gap-1.5 text-[var(--text-secondary)]"><Clock size={12} /> Reading Time:</span>
+                <span className="font-bold text-[var(--text-primary)]">{readingTime} min read</span>
               </div>
               {isEdit && (
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)] flex items-center gap-1"><Eye size={12} /> Total Views:</span>
-                  <span className="text-[var(--text-primary)]">{initialData?.views || 0} views</span>
+                <div className="cms-form-sidebar-stats-row flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium">
+                  <span className="flex items-center gap-1.5 text-[var(--text-secondary)]"><Eye size={12} /> Total Views:</span>
+                  <span className="font-bold text-[var(--text-primary)]">{initialData?.views || 0} views</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Notion-style Cover image card */}
-          <div className="card p-6 bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-sm rounded-2xl space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-color)] pb-2 select-none">Cover Image</h3>
+          {/* Cover Image Card */}
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-xs p-6 flex flex-col gap-4 transition-all duration-300">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-color)] pb-3 select-none w-full">Cover Image</h3>
             
             {coverImage ? (
-              <div className="relative rounded-xl overflow-hidden group border border-[var(--border-color)] bg-[var(--bg-primary)]">
+              <div className="cms-cover-preview-card group relative aspect-[16/10] w-full rounded-xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-primary)]">
                 <img
                   src={coverImage}
                   alt="Cover Preview"
-                  className="w-full h-32 object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-102"
                 />
                 
                 {/* Dimensions overlay badge */}
                 {coverDimensions && (
-                  <div className="absolute bottom-2 left-2 bg-slate-900/70 border border-slate-700 backdrop-blur-sm text-[10px] text-white px-2 py-0.5 rounded-md font-semibold select-none">
+                  <div className="cms-cover-dims-badge absolute bottom-2 left-2 bg-slate-900/80 text-white text-[9px] font-bold px-2 py-0.5 rounded backdrop-blur-xs select-none border border-white/10">
                     {coverDimensions.width} × {coverDimensions.height} px
                   </div>
                 )}
 
-                <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                <div className="cms-cover-hover-overlay absolute inset-0 bg-slate-950/50 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-3 transition-opacity duration-200">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="p-2 bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/20 rounded-lg text-white transition-all"
+                    className="cms-cover-overlay-btn replace w-10 h-10 flex items-center justify-center rounded-full bg-white text-slate-900 hover:bg-blue-50 hover:text-blue-600 transition-colors shadow-lg cursor-pointer"
                     title="Replace Image"
                   >
                     <ImageIcon size={15} />
@@ -937,7 +1007,7 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                   <button
                     type="button"
                     onClick={handleRemoveCover}
-                    className="p-2 bg-rose-500/80 hover:bg-rose-500 border border-rose-400 rounded-lg text-white transition-all"
+                    className="cms-cover-overlay-btn remove w-10 h-10 flex items-center justify-center rounded-full bg-white text-slate-900 hover:bg-red-50 hover:text-red-600 transition-colors shadow-lg cursor-pointer"
                     title="Delete Image"
                   >
                     <Trash2 size={15} />
@@ -947,21 +1017,21 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
             ) : (
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-[var(--border-color)] hover:border-[var(--primary)] rounded-xl h-32 flex flex-col items-center justify-center gap-2 cursor-pointer bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] transition-all select-none group"
+                className="cms-cover-placeholder-btn aspect-[16/10] w-full border-2 border-dashed border-[var(--border-color)] hover:border-blue-500 rounded-xl flex flex-col items-center justify-center gap-2 p-4 cursor-pointer text-center bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] transition-all duration-200"
               >
                 {uploadingCover ? (
-                  <div className="flex flex-col items-center gap-2 w-full px-4">
-                    <Loader2 size={24} className="animate-spin text-[var(--primary)]" />
-                    <div className="w-full bg-[var(--border-color)] h-1.5 rounded-full overflow-hidden">
-                      <div className="bg-[var(--primary)] h-full" style={{ width: `${uploadProgress}%` }}></div>
+                  <div className="cms-cover-upload-progress flex flex-col items-center justify-center w-full gap-3">
+                    <Loader2 size={24} className="animate-spin text-blue-600" />
+                    <div className="cms-progress-track w-full max-w-[160px] h-1.5 bg-[var(--bg-hover)] rounded-full overflow-hidden">
+                      <div className="cms-progress-bar h-full bg-blue-600 rounded-full transition-all duration-200" style={{ width: `${uploadProgress}%` }}></div>
                     </div>
-                    <span className="text-[10px] font-bold text-[var(--text-secondary)]">{uploadProgress}% Uploading...</span>
+                    <span className="cms-progress-text text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">{uploadProgress}% Uploading...</span>
                   </div>
                 ) : (
                   <>
-                    <ImageIcon size={24} className="text-[var(--text-muted)] group-hover:text-[var(--primary)] transition-colors" />
-                    <span className="text-xs font-semibold text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">Upload Cover Image</span>
-                    <span className="text-[9px] text-[var(--text-muted)]">JPG, PNG, WEBP, GIF up to 5MB</span>
+                    <ImageIcon size={24} className="text-[var(--text-muted)]" />
+                    <span className="text-sm font-bold text-[var(--text-primary)]">Upload Cover Image</span>
+                    <span className="text-xs text-[var(--text-muted)]">JPG, PNG, WEBP, GIF up to 5MB</span>
                   </>
                 )}
               </div>
@@ -978,15 +1048,15 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
 
           {/* Delete Danger zone for edits */}
           {isEdit && (
-            <div className="card p-6 bg-rose-500/5 border border-rose-500/20 shadow-sm rounded-2xl space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-rose-500 select-none">Danger Zone</h3>
-              <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed font-semibold">
+            <div className="cms-danger-zone border border-red-500/20 bg-red-500/5 rounded-2xl p-6 flex flex-col gap-3 mt-4 transition-all duration-300">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-red-500 select-none border-b border-red-500/10 pb-3 w-full text-left">Danger Zone</h3>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed text-left">
                 Once soft-deleted, the blog is marked as Archived and its cover and content images are cleaned up from Cloudinary storage.
               </p>
               <button
                 type="button"
                 onClick={() => setShowDeleteModal(true)}
-                className="w-full py-2 border border-rose-500 text-rose-500 hover:bg-rose-500 hover:text-white rounded-xl text-xs font-bold transition-all"
+                className="w-full py-2.5 px-4 rounded-xl border border-red-500 text-xs font-bold text-red-500 bg-transparent hover:bg-red-500 hover:text-white transition-all duration-200 cursor-pointer text-center shadow-xs active:scale-95"
               >
                 Delete Blog Post
               </button>
@@ -996,25 +1066,25 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
         </div>
 
       </div>
-
       {/* Delete Confirmation Modal Dialog */}
       {showDeleteModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] p-6 rounded-2xl w-full max-w-sm shadow-2xl text-center space-y-4">
-            <div className="w-12 h-12 bg-rose-500/10 border border-rose-500/30 rounded-full flex items-center justify-center mx-auto text-rose-500">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-xl p-6 w-full max-w-sm flex flex-col items-center text-center gap-4 transition-all duration-300">
+            <div className="w-14 h-14 rounded-full bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center shadow-inner relative">
+              <div className="absolute inset-0 rounded-full bg-red-500/5 animate-ping animate-pulse"></div>
               <AlertTriangle size={24} />
             </div>
             <div>
-              <h3 className="font-bold text-lg text-[var(--text-primary)]">Are you absolutely sure?</h3>
-              <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed font-semibold">
+              <h3 className="text-base font-bold text-[var(--text-primary)] mb-1">Are you absolutely sure?</h3>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed px-2">
                 This action soft-deletes this article. It will remain in backups as Archived, but all uploaded Cloudinary media files are permanently destroyed.
               </p>
             </div>
-            <div className="flex gap-2 pt-2">
+            <div className="flex items-center gap-2.5 w-full mt-2">
               <button
                 type="button"
                 onClick={() => setShowDeleteModal(false)}
-                className="w-1/2 py-2.5 border border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] rounded-xl text-xs font-bold transition-all"
+                className="flex-1 py-2.5 text-xs font-bold rounded-xl border border-[var(--border-color)] text-[var(--text-secondary)] bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer active:scale-95 shadow-xs"
               >
                 Cancel
               </button>
@@ -1022,7 +1092,7 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                 type="button"
                 onClick={handleDelete}
                 disabled={isDeleting}
-                className="w-1/2 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
+                className="flex-1 py-2.5 text-xs font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors flex items-center justify-center gap-1.5 shadow-md shadow-red-500/10 cursor-pointer active:scale-95"
               >
                 {isDeleting && <Loader2 size={12} className="animate-spin" />}
                 <span>Delete Post</span>
@@ -1034,46 +1104,46 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
 
       {/* Preview Layout Modal Dialog */}
       {previewOpen && (
-        <div className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-sm overflow-y-auto p-4 md:p-8">
-          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] max-w-4xl mx-auto rounded-3xl overflow-hidden shadow-2xl relative">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 md:p-8">
+          <div className="bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto flex flex-col shadow-2xl overflow-hidden transition-all duration-300">
             
             {/* Modal Header */}
-            <div className="flex items-center justify-between p-5 border-b border-[var(--border-color)] bg-[var(--bg-hover)]/30 sticky top-0 backdrop-blur-md z-10">
+            <div className="sticky top-0 z-10 flex items-center justify-between bg-[var(--bg-secondary)] border-b border-[var(--border-color)] p-4 select-none">
               <div className="flex items-center gap-2">
-                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Live Preview Simulator</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span className="text-xs font-bold text-[var(--text-secondary)]">Live Preview Simulator</span>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewOpen(false)}
-                className="p-2 border border-[var(--border-color)] hover:border-rose-500 text-[var(--text-secondary)] hover:text-rose-500 bg-[var(--bg-primary)] rounded-xl transition-all"
+                className="text-[var(--text-secondary)] hover:text-red-500 hover:bg-[var(--bg-hover)] p-1.5 rounded-lg transition-colors cursor-pointer"
               >
                 <X size={15} />
               </button>
             </div>
 
             {/* Reading simulation */}
-            <div className="p-6 md:p-12 space-y-6 max-h-[80vh] overflow-y-auto">
+            <div className="p-6 sm:p-10 flex flex-col gap-8">
               
               {/* Meta details */}
-              <div className="space-y-3 text-center max-w-2xl mx-auto">
+              <div className="flex flex-col gap-4 text-center max-w-3xl mx-auto">
                 {watch("category") && (
-                  <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-[var(--primary)] bg-[var(--primary-glow)] px-3 py-1 rounded-full">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 dark:bg-blue-955/30 border border-blue-100/50 dark:border-blue-900/30 w-fit mx-auto shadow-sm">
                     {watch("category")}
                   </span>
                 )}
-                <h1 className="text-3xl md:text-5xl font-black text-[var(--text-primary)] font-sans leading-tight">
+                <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-[var(--text-primary)] leading-tight">
                   {watch("title") || "Untitled Article Preview"}
                 </h1>
                 
                 {watch("excerpt") && (
-                  <p className="text-base text-[var(--text-secondary)] font-medium leading-relaxed italic">
+                  <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl mx-auto italic">
                     {watch("excerpt")}
                   </p>
                 )}
 
                 {/* Subtitle details */}
-                <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-bold text-[var(--text-muted)] pt-2 border-t border-[var(--border-color)]/50 select-none">
+                <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold text-[var(--text-secondary)] border-t border-[var(--border-color)] pt-4 mt-2">
                   <div className="flex items-center gap-1.5">
                     <Calendar size={13} />
                     <span>{new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
@@ -1083,7 +1153,7 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                     <span>{readingTime} min read ({wordCount} words)</span>
                   </div>
                   {watchFeatured && (
-                    <div className="flex items-center gap-1.5 text-[var(--primary)]">
+                    <div className="flex items-center gap-1.5 text-amber-500 font-bold">
                       <Sparkles size={13} />
                       <span>Featured Post</span>
                     </div>
@@ -1093,20 +1163,20 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
 
               {/* Cover Preview */}
               {coverImage && (
-                <div className="rounded-2xl overflow-hidden border border-[var(--border-color)] max-w-3xl mx-auto">
+                <div className="w-full rounded-2xl overflow-hidden shadow-sm border border-[var(--border-color)] bg-[var(--bg-primary)]">
                   <img
                     src={coverImage}
                     alt="Article Cover"
-                    className="w-full max-h-[400px] object-cover"
+                    className="w-full max-h-[380px] object-cover"
                   />
                 </div>
               )}
 
               {/* Tag pills */}
               {tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 justify-center max-w-2xl mx-auto py-2">
+                <div className="flex flex-wrap justify-center gap-2">
                   {tags.map((t, i) => (
-                    <span key={i} className="text-[10px] font-extrabold text-[var(--text-secondary)] bg-[var(--bg-hover)] border border-[var(--border-color)] px-2.5 py-1 rounded-md">
+                    <span key={i} className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold tracking-wider bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-secondary)]">
                       #{t.toUpperCase()}
                     </span>
                   ))}
@@ -1115,8 +1185,8 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
 
               {/* Parsed TipTap Content rendering wrapper */}
               <div
-                className="prose prose-slate max-w-3xl mx-auto text-[var(--text-primary)] leading-relaxed font-sans pt-4 border-t border-[var(--border-color)]/50 editor-rich-content"
-                dangerouslySetInnerHTML={{ __html: contentHtml || "<p className='text-center text-[var(--text-muted)]'>No content written yet.</p>" }}
+                className="editor-rich-content prose max-w-none text-base text-[var(--text-primary)] leading-relaxed pt-8 border-t border-[var(--border-color)]"
+                dangerouslySetInnerHTML={{ __html: contentHtml || "<p style='text-align: center; color: var(--text-muted);'>No content written yet.</p>" }}
               />
 
             </div>

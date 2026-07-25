@@ -248,8 +248,8 @@ export const blogService = {
       data.publishedAt = new Date().toISOString();
     }
 
-    // Clean up replaced cover image from Cloudinary
-    if (data.coverImagePublicId && existing.coverImagePublicId && data.coverImagePublicId !== existing.coverImagePublicId) {
+    // Clean up replaced or removed cover image from Cloudinary
+    if (existing.coverImagePublicId && data.coverImagePublicId !== existing.coverImagePublicId) {
       await deleteImage(existing.coverImagePublicId);
     }
 

@@ -69,12 +69,34 @@ export async function DELETE(request) {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
+    const publicId = searchParams.get("publicId");
 
-    if (!id) {
+    if (!id && !publicId) {
       return NextResponse.json(
-        { error: "Asset ID is required for deletion." },
+        { error: "Asset ID or publicId is required for deletion." },
         { status: 400 }
       );
+    }
+
+    if (publicId) {
+      // 1. Delete from Cloudinary
+      await deleteImage(publicId);
+
+      // 2. Clean up from uploads database if a matching record exists
+      try {
+        const uploads = await dataService.getUploads();
+        const asset = uploads.find((u) => u.publicId === publicId);
+        if (asset) {
+          await dataService.deleteUpload(asset._id);
+        }
+      } catch (dbErr) {
+        console.error("Failed to clean up upload record during direct publicId delete:", dbErr);
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "Asset deleted successfully from Cloudinary.",
+      });
     }
 
     // 1. Get the upload metadata to find publicId
