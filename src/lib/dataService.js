@@ -5,6 +5,7 @@ import { dbConnect } from "./db";
 import Admin from "../models/Admin";
 import Student from "../models/Student";
 import Topper from "../models/Topper";
+import Upload from "../models/Upload";
 
 const JSON_DB_PATH = path.join(process.cwd(), ".topperzy_db.json");
 
@@ -121,6 +122,7 @@ const DEFAULT_SEED_DATA = {
       updatedAt: new Date().toISOString(),
     },
   ],
+  uploads: [],
 };
 
 // Helper: read JSON DB
@@ -386,6 +388,66 @@ export const dataService = {
     } else {
       const res = await Topper.findByIdAndDelete(id);
       return !!res;
+    }
+  },
+
+  // ================= UPLOADS =================
+  async getUploads() {
+    const { isDemo } = await dbConnect();
+    if (isDemo) {
+      const db = readJsonDb();
+      if (!db.uploads) db.uploads = [];
+      db.uploads.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      return db.uploads;
+    } else {
+      return await Upload.find({}).sort({ createdAt: -1 });
+    }
+  },
+
+  async createUpload(data) {
+    const { isDemo } = await dbConnect();
+    if (isDemo) {
+      const db = readJsonDb();
+      if (!db.uploads) db.uploads = [];
+      const newUpload = {
+        _id: generateId(),
+        ...data,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.uploads.push(newUpload);
+      db.uploads.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      writeJsonDb(db);
+      return newUpload;
+    } else {
+      return await Upload.create(data);
+    }
+  },
+
+  async deleteUpload(id) {
+    const { isDemo } = await dbConnect();
+    if (isDemo) {
+      const db = readJsonDb();
+      if (!db.uploads) db.uploads = [];
+      const filtered = db.uploads.filter((upload) => upload._id !== id);
+      if (filtered.length === db.uploads.length) return false;
+      db.uploads = filtered;
+      writeJsonDb(db);
+      return true;
+    } else {
+      const res = await Upload.findByIdAndDelete(id);
+      return !!res;
+    }
+  },
+
+  async getUploadById(id) {
+    const { isDemo } = await dbConnect();
+    if (isDemo) {
+      const db = readJsonDb();
+      if (!db.uploads) db.uploads = [];
+      return db.uploads.find((upload) => upload._id === id) || null;
+    } else {
+      return await Upload.findById(id);
     }
   },
 };

@@ -1,12 +1,13 @@
 import { v2 as cloudinary } from "cloudinary";
 
-const isCloudinaryConfigured =
-  process.env.CLOUDINARY_CLOUD_NAME &&
-  !process.env.CLOUDINARY_CLOUD_NAME.includes("your_") &&
-  process.env.CLOUDINARY_API_KEY &&
-  !process.env.CLOUDINARY_API_KEY.includes("your_") &&
-  process.env.CLOUDINARY_API_SECRET &&
-  !process.env.CLOUDINARY_API_SECRET.includes("your_");
+// const isCloudinaryConfigured =
+//   process.env.CLOUDINARY_CLOUD_NAME &&
+//   !process.env.CLOUDINARY_CLOUD_NAME.includes("your_") &&
+//   process.env.CLOUDINARY_API_KEY &&
+//   !process.env.CLOUDINARY_API_KEY.includes("your_") &&
+//   process.env.CLOUDINARY_API_SECRET &&
+//   !process.env.CLOUDINARY_API_SECRET.includes("your_");
+const isCloudinaryConfigured = true
 
 if (isCloudinaryConfigured) {
   cloudinary.config({
@@ -18,10 +19,8 @@ if (isCloudinaryConfigured) {
 
 export async function uploadImage(fileBuffer, folder = "topperzy_admin") {
   if (!isCloudinaryConfigured) {
-    console.warn("Cloudinary not configured. Simulating image upload with data-URI fallback.");
-    // Simulate upload by returning base64 Data URI
+    console.warn("Cloudinary not configured or contains placeholder keys in .env.local. Simulating image upload with data-URI fallback.");
     const base64Image = fileBuffer.toString("base64");
-    // We assume PNG by default, or we can use another format. Let's make it data:image/png;base64
     return {
       url: `data:image/png;base64,${base64Image}`,
       public_id: `simulated_${Date.now()}`,
@@ -42,5 +41,24 @@ export async function uploadImage(fileBuffer, folder = "topperzy_admin") {
         });
       }
     ).end(fileBuffer);
+  });
+}
+
+export async function deleteImage(publicId) {
+  if (!publicId) return { result: "ok" };
+
+  if (!isCloudinaryConfigured) {
+    console.warn("Cloudinary not configured. Simulating delete operation.");
+    return { result: "ok" };
+  }
+
+  return new Promise((resolve, reject) => {
+    cloudinary.uploader.destroy(publicId, (error, result) => {
+      if (error) {
+        console.error("Cloudinary delete error:", error);
+        return reject(error);
+      }
+      resolve(result);
+    });
   });
 }
