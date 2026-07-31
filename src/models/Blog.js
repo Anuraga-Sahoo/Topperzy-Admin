@@ -29,8 +29,8 @@ const BlogSchema = new mongoose.Schema(
       type: String, // Cloudinary public_id for image cleanups
     },
     category: {
-      type: String,
-      trim: true,
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "BlogCategory",
       index: true,
     },
     tags: {

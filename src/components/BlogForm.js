@@ -109,6 +109,92 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
   const watchSeoDescription = watch("seoDescription");
   const watchCanonicalUrl = watch("canonicalUrl");
 
+  // Category management states
+  const [categories, setCategories] = useState([]);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
+  const [deletingCategoryId, setDeletingCategoryId] = useState(null);
+
+  // Fetch active categories
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const res = await fetch("/api/blogs/categories");
+        if (res.ok) {
+          const data = await res.json();
+          const fetchedCategories = data.categories || [];
+          setCategories(fetchedCategories);
+          if (initialData?.category) {
+            setValue("category", initialData.category._id || initialData.category);
+          }
+        }
+      } catch (err) {
+        console.error("Error fetching categories:", err);
+      }
+    };
+    fetchCategories();
+  }, [initialData, setValue]);
+
+  const handleAddCategory = async (e) => {
+    e.preventDefault();
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) return;
+    setIsCreatingCategory(true);
+    try {
+      const res = await fetch("/api/blogs/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCategories((prev) => [...prev, data.category].sort((a, b) => a.name.localeCompare(b.name)));
+        setValue("category", data.category._id);
+        setIsDirtyState(true);
+        setNewCategoryName("");
+        showToast("success", `Category "${data.category.name}" added successfully!`);
+      } else {
+        const err = await res.json();
+        showToast("error", err.error || "Failed to add category.");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("error", "Error creating category.");
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
+
+  const handleDeleteCategory = async (id, catName) => {
+    const confirmDelete = window.confirm(`Are you sure you want to delete category "${catName}"?`);
+    if (!confirmDelete) return;
+    setDeletingCategoryId(id);
+    try {
+      const res = await fetch(`/api/blogs/categories/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setCategories((prev) => prev.filter((c) => c._id !== id));
+        if (watch("category") === id) {
+          setValue("category", "");
+        }
+        setIsDirtyState(true);
+        showToast("success", `Category "${catName}" deleted.`);
+      } else {
+        const err = await res.json();
+        showToast("error", err.error || "Failed to delete category.");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("error", "Error deleting category.");
+    } finally {
+      setDeletingCategoryId(null);
+    }
+  };
+
+
+
   // Track live word count & reading time
   useEffect(() => {
     const { wordCount: wc, readingTime: rt } = calculateReadingTimeAndWordCount(contentHtml);
@@ -863,7 +949,17 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
 
             {/* Category selection */}
             <div>
-              <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 block">Category</label>
+              <div className="flex items-center justify-between mb-2 select-none">
+                <label className="cms-field-label text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-0">Category</label>
+                <button
+                  type="button"
+                  onClick={() => setShowCategoryModal(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer bg-transparent border-none outline-none"
+                >
+                  <Plus size={12} />
+                  <span>Manage</span>
+                </button>
+              </div>
               <select
                 {...register("category", {
                   onChange: () => setIsDirtyState(true)
@@ -871,11 +967,11 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                 className="w-full h-12 px-4 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm transition-all duration-200 cursor-pointer bg-[var(--bg-primary)]"
               >
                 <option value="">Select Category...</option>
-                <option value="Tutorials">Tutorials</option>
-                <option value="Study Guides">Study Guides</option>
-                <option value="Notifications">Notifications</option>
-                <option value="Tips & Tricks">Tips & Tricks</option>
-                <option value="Rankings">Rankings</option>
+                {categories.map((cat) => (
+                  <option key={cat._id} value={cat._id}>
+                    {cat.name}
+                  </option>
+                ))}
               </select>
               {errors.category && <p className="cms-field-error text-xs font-semibold text-red-500 mt-1.5 flex items-center gap-1"><AlertTriangle size={12} /> {errors.category.message}</p>}
             </div>
@@ -1129,7 +1225,7 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
               <div className="flex flex-col gap-4 text-center max-w-3xl mx-auto">
                 {watch("category") && (
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 dark:bg-blue-955/30 border border-blue-100/50 dark:border-blue-900/30 w-fit mx-auto shadow-sm">
-                    {watch("category")}
+                    {categories.find(c => c._id === watch("category"))?.name || watch("category")}
                   </span>
                 )}
                 <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-[var(--text-primary)] leading-tight">
@@ -1189,6 +1285,84 @@ export default function BlogForm({ initialData = null, isEdit = false }) {
                 dangerouslySetInnerHTML={{ __html: contentHtml || "<p style='text-align: center; color: var(--text-muted);'>No content written yet.</p>" }}
               />
 
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Category Management Modal Dialog */}
+      {showCategoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-955/60 dark:bg-slate-950/60 backdrop-blur-sm p-4">
+          <div className="bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-6 w-full max-w-md flex flex-col gap-4 transition-all duration-300">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">Manage Blog Categories</h3>
+              <button
+                type="button"
+                onClick={() => setShowCategoryModal(false)}
+                className="text-[var(--text-secondary)] hover:text-red-500 hover:bg-[var(--bg-hover)] p-1.5 rounded-lg transition-colors cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Existing Categories List */}
+            <div className="max-h-48 overflow-y-auto flex flex-col gap-2 p-1.5 border border-[var(--border-color)] bg-[var(--bg-primary)] rounded-xl">
+              {categories.length === 0 ? (
+                <span className="text-xs text-[var(--text-muted)] text-center py-4">No categories added yet.</span>
+              ) : (
+                categories.map((cat) => (
+                  <div key={cat._id} className="flex items-center justify-between px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg text-xs font-semibold text-[var(--text-primary)] shadow-xs">
+                    <span>{cat.name}</span>
+                    <button
+                      type="button"
+                      disabled={deletingCategoryId === cat._id}
+                      onClick={() => handleDeleteCategory(cat._id, cat.name)}
+                      className="text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 p-1 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                      title="Delete Category"
+                    >
+                      {deletingCategoryId === cat._id ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={12} />
+                      )}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Add New Category Form */}
+            <form onSubmit={handleAddCategory} className="flex flex-col gap-2 pt-2 border-t border-[var(--border-color)]">
+              <label className="cms-field-label text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1 block">New Category Name</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="e.g. Tutorials"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  className="flex-grow h-10 px-3 bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-xs transition-all duration-200 placeholder-[var(--text-muted)]"
+                />
+                <button
+                  type="submit"
+                  disabled={isCreatingCategory || !newCategoryName.trim()}
+                  className="h-10 px-4 rounded-xl bg-blue-600 text-white hover:bg-blue-700 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-1.5 text-xs font-bold shadow-md shadow-blue-500/10 cursor-pointer"
+                >
+                  {isCreatingCategory ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
+                  <span>Add</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Footer Buttons */}
+            <div className="flex items-center justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCategoryModal(false)}
+                className="px-4 py-2 text-xs font-bold rounded-xl border border-[var(--border-color)] text-[var(--text-secondary)] bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] transition-all cursor-pointer active:scale-95 shadow-xs"
+              >
+                Close Manager
+              </button>
             </div>
           </div>
         </div>

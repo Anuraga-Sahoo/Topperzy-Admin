@@ -59,11 +59,28 @@ export default function PublicBlogCatalogPage() {
     }
   };
 
+  const [categoriesList, setCategoriesList] = useState(["All"]);
+
+  // Fetch active categories
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const res = await fetch("/api/blogs/categories");
+        if (res.ok) {
+          const data = await res.json();
+          const list = data.categories || [];
+          setCategoriesList(["All", ...list.map((c) => c.name)]);
+        }
+      } catch (err) {
+        console.error("Error fetching categories:", err);
+      }
+    };
+    fetchCategories();
+  }, []);
+
   useEffect(() => {
     fetchPublicBlogs();
   }, [search, category]);
-
-  const categoriesList = ["All", "Tutorials", "Study Guides", "Notifications", "Tips & Tricks", "Rankings"];
 
   return (
     <div className="blog-catalog-page w-full min-h-screen bg-[var(--bg-primary)] py-12 md:py-20 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300 relative overflow-hidden">

@@ -64,6 +64,9 @@ export default function LayoutClient({ children }) {
     if (path === "/admin/blogs") return "Blog Directory";
     if (path === "/admin/blogs/create") return "Create New Blog";
     if (path.startsWith("/admin/blogs/edit/")) return "Modify Blog";
+    if (path === "/admin/exercises") return "Exercise Solutions Directory";
+    if (path === "/admin/exercises/create") return "Create Exercise Solution";
+    if (path.startsWith("/admin/exercises/edit/")) return "Edit Exercise Solution";
 
     switch (path) {
       case "/":

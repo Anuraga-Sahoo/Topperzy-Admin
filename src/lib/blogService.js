@@ -1,7 +1,9 @@
 import fs from "fs";
 import path from "path";
+import mongoose from "mongoose";
 import { dbConnect } from "./db";
 import Blog from "../models/Blog";
+import BlogCategory from "../models/BlogCategory";
 import { deleteImage } from "./cloudinary";
 
 const JSON_DB_PATH = path.join(process.cwd(), ".topperzy_db.json");
@@ -75,7 +77,13 @@ export const blogService = {
 
       // Filter category
       if (category) {
-        list = list.filter((b) => b.category?.toLowerCase() === category.toLowerCase());
+        const cats = db.categories || [];
+        const catObj = cats.find(c => c._id === category || c.name.toLowerCase() === category.toLowerCase() || c.slug?.toLowerCase() === category.toLowerCase());
+        const catId = catObj ? catObj._id : category;
+        list = list.filter((b) => {
+          const bCatId = (typeof b.category === "object") ? b.category?._id : b.category;
+          return bCatId === catId || b.category?.toLowerCase() === category.toLowerCase();
+        });
       }
 
       // Filter tags
@@ -101,17 +109,30 @@ export const blogService = {
 
       // Sort: newest first
       list.sort((a, b) => {
-        const dateA = a.publishedAt ? new Date(a.publishedAt) : new Date(a.createdAt);
-        const dateB = b.publishedAt ? new Date(b.publishedAt) : new Date(b.createdAt);
-        return dateB - dateA;
+        if (status === "Published") {
+          const dateA = a.publishedAt ? new Date(a.publishedAt) : new Date(a.createdAt);
+          const dateB = b.publishedAt ? new Date(b.publishedAt) : new Date(b.createdAt);
+          return dateB - dateA;
+        } else {
+          return new Date(b.createdAt) - new Date(a.createdAt);
+        }
       });
 
       const total = list.length;
       const paginatedList = list.slice(skip, skip + limit);
       const pages = Math.ceil(total / limit);
 
+      const categories = db.categories || [];
+      const populatedList = paginatedList.map(blog => {
+        const catObj = categories.find(c => c._id === blog.category || c.name === blog.category);
+        return {
+          ...blog,
+          category: catObj ? { _id: catObj._id, name: catObj.name, slug: catObj.slug } : blog.category
+        };
+      });
+
       return {
-        blogs: paginatedList,
+        blogs: populatedList,
         total,
         page,
         pages,
@@ -128,7 +149,21 @@ export const blogService = {
       }
 
       if (category) {
-        query.category = { $regex: new RegExp(`^${category}$`, "i") };
+        if (mongoose.isValidObjectId(category)) {
+          query.category = category;
+        } else {
+          const foundCat = await BlogCategory.findOne({
+            $or: [
+              { name: { $regex: new RegExp(`^${category}$`, "i") } },
+              { slug: { $regex: new RegExp(`^${category}$`, "i") } },
+            ]
+          });
+          if (foundCat) {
+            query.category = foundCat._id;
+          } else {
+            query.category = new mongoose.Types.ObjectId();
+          }
+        }
       }
 
       if (tag) {
@@ -148,8 +183,10 @@ export const blogService = {
       }
 
       const total = await Blog.countDocuments(query);
+      const sort = status === "Published" ? { publishedAt: -1, createdAt: -1 } : { createdAt: -1 };
       const blogs = await Blog.find(query)
-        .sort({ publishedAt: -1, createdAt: -1 })
+        .populate("category")
+        .sort(sort)
         .skip(skip)
         .limit(limit);
 
@@ -169,9 +206,17 @@ export const blogService = {
     const { isDemo } = await dbConnect();
     if (isDemo) {
       const db = readJsonDb();
-      return db.blogs?.find((b) => b._id === id && !b.isDeleted) || null;
+      const blog = db.blogs?.find((b) => b._id === id && !b.isDeleted) || null;
+      if (blog) {
+        const catObj = db.categories?.find(c => c._id === blog.category || c.name === blog.category);
+        return {
+          ...blog,
+          category: catObj ? { _id: catObj._id, name: catObj.name, slug: catObj.slug } : blog.category
+        };
+      }
+      return null;
     } else {
-      return await Blog.findOne({ _id: id, isDeleted: { $ne: true } });
+      return await Blog.findOne({ _id: id, isDeleted: { $ne: true } }).populate("category");
     }
   },
 
@@ -189,16 +234,21 @@ export const blogService = {
         writeJsonDb({ blogs: list });
       }
 
-      return list[idx];
+      const blog = list[idx];
+      const catObj = db.categories?.find(c => c._id === blog.category || c.name === blog.category);
+      return {
+        ...blog,
+        category: catObj ? { _id: catObj._id, name: catObj.name, slug: catObj.slug } : blog.category
+      };
     } else {
       if (incrementViews) {
         return await Blog.findOneAndUpdate(
           { slug, isDeleted: { $ne: true } },
           { $inc: { views: 1 } },
           { new: true }
-        );
+        ).populate("category");
       }
-      return await Blog.findOne({ slug, isDeleted: { $ne: true } });
+      return await Blog.findOne({ slug, isDeleted: { $ne: true } }).populate("category");
     }
   },
 
@@ -351,5 +401,140 @@ export const blogService = {
     }
 
     return uniqueSlug;
+  },
+
+  // GET ALL CATEGORIES
+  async getCategories() {
+    const { isDemo } = await dbConnect();
+    const defaultCategories = [
+      { name: "Tutorials", slug: "tutorials" },
+      { name: "Study Guides", slug: "study-guides" },
+      { name: "Notifications", slug: "notifications" },
+      { name: "Tips & Tricks", slug: "tips-and-tricks" },
+      { name: "Rankings", slug: "rankings" }
+    ];
+
+    if (isDemo) {
+      const db = readJsonDb();
+      if (!db.categories || db.categories.length === 0) {
+        // Seed default categories
+        const seeded = defaultCategories.map((c, idx) => ({
+          _id: (idx + 1).toString(),
+          ...c,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        }));
+        db.categories = seeded;
+        writeJsonDb({ categories: seeded });
+        return seeded;
+      }
+      return db.categories;
+    } else {
+      let list = await BlogCategory.find().sort({ name: 1 });
+      if (list.length === 0) {
+        // Seed default categories in MongoDB
+        await BlogCategory.insertMany(defaultCategories);
+        list = await BlogCategory.find().sort({ name: 1 });
+      }
+      return list;
+    }
+  },
+
+  // CREATE NEW CATEGORY
+  async createCategory(name) {
+    const { isDemo } = await dbConnect();
+    const cleanName = name.trim();
+    if (!cleanName) throw new Error("Category name cannot be empty.");
+
+    const slug = cleanName
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^\w\-]+/g, "")
+      .replace(/\-\-+/g, "-")
+      .replace(/^-+/, "")
+      .replace(/-+$/, "");
+
+    if (isDemo) {
+      const db = readJsonDb();
+      if (!db.categories) db.categories = [];
+      
+      const exists = db.categories.some(
+        (c) => c.name.toLowerCase() === cleanName.toLowerCase() || c.slug === slug
+      );
+      if (exists) throw new Error("Category already exists.");
+
+      const newCategory = {
+        _id: generateId(),
+        name: cleanName,
+        slug,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      db.categories.push(newCategory);
+      writeJsonDb({ categories: db.categories });
+      return newCategory;
+    } else {
+      const exists = await BlogCategory.findOne({
+        $or: [
+          { name: { $regex: new RegExp(`^${cleanName}$`, "i") } },
+          { slug }
+        ]
+      });
+      if (exists) throw new Error("Category already exists.");
+
+      return await BlogCategory.create({ name: cleanName, slug });
+    }
+  },
+
+  // DELETE CATEGORY
+  async deleteCategory(id) {
+    const { isDemo } = await dbConnect();
+    if (isDemo) {
+      const db = readJsonDb();
+      const list = db.categories || [];
+      const filtered = list.filter((c) => c._id !== id);
+      const deleted = list.length !== filtered.length;
+      if (deleted) {
+        writeJsonDb({ categories: filtered });
+      }
+      return deleted;
+    } else {
+      const res = await BlogCategory.findByIdAndDelete(id);
+      return !!res;
+    }
+  },
+
+  // GET CATEGORY BY ID OR SLUG (with populated blogs)
+  async getCategoryByIdOrSlug(idOrSlug) {
+    const { isDemo } = await dbConnect();
+    if (isDemo) {
+      const db = readJsonDb();
+      const cat = db.categories?.find(
+        (c) => c._id === idOrSlug || c.slug === idOrSlug
+      );
+      if (!cat) return null;
+
+      const categoryBlogs = db.blogs?.filter(
+        (b) => !b.isDeleted && (b.category === cat._id || b.category === cat.name || b.category?.toLowerCase() === cat.name.toLowerCase())
+      ) || [];
+
+      return {
+        ...cat,
+        blogs: categoryBlogs
+      };
+    } else {
+      const query = mongoose.isValidObjectId(idOrSlug)
+        ? { _id: idOrSlug }
+        : { slug: idOrSlug.toLowerCase() };
+
+      const category = await BlogCategory.findOne(query);
+      if (!category) return null;
+
+      return await BlogCategory.findOne(query).populate({
+        path: "blogs",
+        match: { isDeleted: { $ne: true } },
+        options: { sort: { publishedAt: -1, createdAt: -1 } }
+      });
+    }
   },
 };

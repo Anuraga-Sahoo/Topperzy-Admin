@@ -42,6 +42,7 @@ export default function BlogListPage() {
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState([]);
 
   // Bulk Actions
   const [selectedIds, setSelectedIds] = useState([]);
@@ -51,6 +52,22 @@ export default function BlogListPage() {
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState(null);
+
+  // Fetch categories on mount
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const res = await fetch("/api/blogs/categories");
+        if (res.ok) {
+          const data = await res.json();
+          setCategories(data.categories || []);
+        }
+      } catch (err) {
+        console.error("Error fetching categories:", err);
+      }
+    };
+    fetchCategories();
+  }, []);
 
   // Fetch blogs on change
   const fetchBlogs = async () => {
@@ -114,7 +131,7 @@ export default function BlogListPage() {
         content: blog.content,
         coverImage: blog.coverImage,
         coverImagePublicId: blog.coverImagePublicId,
-        category: blog.category,
+        category: blog.category?._id || blog.category,
         tags: blog.tags,
         status: "Draft", // Always save copies as Draft
         featured: false,
@@ -324,11 +341,11 @@ export default function BlogListPage() {
             className="bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl pl-3.5 pr-10 py-2.5 text-xs outline-none cursor-pointer focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-all hover:bg-slate-50 dark:hover:bg-slate-800/60"
           >
             <option value="">All Categories</option>
-            <option value="Tutorials">Tutorials</option>
-            <option value="Study Guides">Study Guides</option>
-            <option value="Notifications">Notifications</option>
-            <option value="Tips & Tricks">Tips & Tricks</option>
-            <option value="Rankings">Rankings</option>
+            {categories.map((cat) => (
+              <option key={cat._id} value={cat._id}>
+                {cat.name}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -469,7 +486,7 @@ export default function BlogListPage() {
                     </td>
                     <td className="p-4">
                       <span className="px-2.5 py-0.5 bg-blue-50 dark:bg-blue-950/30 border border-blue-100/50 dark:border-blue-900/30 text-blue-600 dark:text-blue-400 rounded-md text-[10px] font-extrabold tracking-wider uppercase">
-                        {blog.category || "Uncategorized"}
+                        {blog.category?.name || (typeof blog.category === "string" ? blog.category : "Uncategorized")}
                       </span>
                     </td>
                     <td className="p-4">
@@ -579,7 +596,7 @@ export default function BlogListPage() {
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5">
                     <span className="px-2 py-0.5 bg-blue-50 dark:bg-blue-950/30 border border-blue-100/50 dark:border-blue-900/30 text-blue-600 dark:text-blue-400 rounded text-[9px] font-extrabold uppercase tracking-wider">
-                      {blog.category || "General"}
+                      {blog.category?.name || (typeof blog.category === "string" ? blog.category : "General")}
                     </span>
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
                       blog.status === "Published" ? "bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/30 text-emerald-600 dark:text-emerald-400" :

@@ -1,10 +1,12 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import BlogForm from "@/components/BlogForm";
 import { Loader2, AlertTriangle } from "lucide-react";
 
 export default function EditBlogPage({ params }) {
+  const router = useRouter();
   // Await the Next.js 16 promise-based route parameters
   const resolvedParams = use(params);
   const id = resolvedParams.id;
